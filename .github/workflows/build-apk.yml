@@ -11,13 +11,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Preparar el código (usa musica_local.zip si existe)
+      - name: Preparar el código (elige el zip más nuevo)
         run: |
+          # Busca en la raíz TODOS los .zip (no importa cómo se llamen, por ejemplo
+          # "musica_local (1).zip") y usa el que tenga el número VERSION más alto.
+          shopt -s nullglob
+          BEST=""
+          BESTV=0
+          for z in *.zip; do
+            rm -rf _probe && mkdir -p _probe
+            if unzip -o -q "$z" -d _probe 2>/dev/null; then
+              VFILE=$(find _probe -maxdepth 3 -name VERSION -type f | head -n 1)
+              VER=1
+              if [ -n "$VFILE" ]; then VER=$(tr -dc '0-9' < "$VFILE"); fi
+              [ -z "$VER" ] && VER=1
+              echo "Zip encontrado: $z -> versión $VER"
+              if [ "$VER" -gt "$BESTV" ]; then BESTV=$VER; BEST="$z"; fi
+            fi
+          done
+          rm -rf _probe
           SRC=""
-          if [ -f musica_local.zip ]; then
-            echo "Encontré musica_local.zip: lo descomprimo"
+          if [ -n "$BEST" ]; then
+            echo "Uso: $BEST (versión $BESTV)"
             rm -rf _paquete && mkdir -p _paquete
-            unzip -o -q musica_local.zip -d _paquete
+            unzip -o -q "$BEST" -d _paquete
             LIBDIR=$(find _paquete -maxdepth 3 -type d -name lib | head -n 1)
             if [ -n "$LIBDIR" ]; then SRC=$(dirname "$LIBDIR"); fi
           fi
@@ -35,10 +52,10 @@ jobs:
             echo "Uso lib/ y tools/ del repositorio tal como están"
           fi
           echo "Archivos en lib: $(ls lib | wc -l)"
-          if [ -f lib/personalization_page.dart ]; then
-            echo "Versión nueva detectada (personalization_page.dart presente)"
+          if [ -f lib/version.dart ]; then
+            echo "Compilación: $(grep -o 'kBuildNumber = [0-9]*' lib/version.dart)"
           else
-            echo "AVISO: no está personalization_page.dart; es una versión anterior"
+            echo "AVISO: es una versión anterior (sin lib/version.dart)"
           fi
 
       - uses: actions/setup-java@v4
